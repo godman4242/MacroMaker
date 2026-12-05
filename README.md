@@ -5,6 +5,20 @@ Written in Swift and SwiftUI. Needs macOS 14 (Sonoma) or later, and runs nativel
 
 ![Macro Maker main window](docs/screenshot-main.png)
 
+## Install (one line)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/godman4242/MacroMaker/master/scripts/install.sh | bash
+```
+
+Downloads the latest release, replaces `/Applications/Macro Maker.app`, and clears Gatekeeper's
+quarantine flag so the app opens without the "cannot be opened" warning. Run the same command later
+to upgrade in place. After the first launch, allow **Accessibility** and **Input Monitoring** when
+macOS asks (see [First launch](#first-launch-permissions)).
+
+Prefer clicking? Grab [`MacroMaker.zip`](https://github.com/godman4242/MacroMaker/releases/latest),
+unzip, drag to Applications; on first open, right-click ▸ **Open**.
+
 ## What's new in 2.0
 
 - **Direct-app targeting:** clicks and keystrokes can go to one chosen app in the background — your cursor never moves and the app can be behind other windows.
@@ -199,8 +213,9 @@ Profiles are separate `.macromakerprofile` files (plain JSON of every feature's 
 
 | Goal | What to do |
 |---|---|
-| Run on **your own Mac** | `./scripts/build-app.sh`, then drag `build/Macro Maker.app` to `/Applications`. |
-| Give to **a friend, unsigned** | Send `build/MacroMaker.zip`. macOS will block it at first ("can't be opened"). They go to System Settings ▸ Privacy & Security ▸ **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Macro Maker.app"`. |
+| Install on **any Mac** (end users) | `curl -fsSL https://raw.githubusercontent.com/godman4242/MacroMaker/master/scripts/install.sh | bash` — see [Install](#install-one-line). |
+| Run on **your own Mac** (from source) | `./scripts/build-app.sh`, then drag `build/Macro Maker.app` to `/Applications`. |
+| Give to **a friend, unsigned** | Send `build/MacroMaker.zip`, or just point them at the install command above. macOS will block an unquarantined-zip-at-first ("can't be opened"): they go to System Settings ▸ Privacy & Security ▸ **Open Anyway**, or run `xattr -dr com.apple.quarantine "/Applications/Macro Maker.app"` — the installer does the `xattr` step for them. |
 | Distribute **properly** (no warnings) | Needs an [Apple Developer Program](https://developer.apple.com/programs/) membership ($99/year) and a *Developer ID Application* certificate. Then sign and notarize (upload to Apple's automated malware scan) with the commands below. |
 
 ```bash

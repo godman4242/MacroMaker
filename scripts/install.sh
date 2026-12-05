@@ -23,7 +23,7 @@ die() { printf '✖ %s\n' "$*" >&2; exit 1; }
 [[ "$(uname -s)" == "Darwin" ]] || die "This installer is for macOS."
 sw_vers -productVersion | awk -F. '{exit !($1 >= 14)}' || die "macOS 14 (Sonoma) or later is required."
 
-say "Fetching the latest release of $REPO…"
+say "Fetching the latest release of ${REPO}…"
 URL="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
   | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["assets"][0]["browser_download_url"])' 2>/dev/null)" \
   || die "Could not reach GitHub. Check your internet connection and try again."
@@ -41,7 +41,7 @@ ditto -x -k "$TMP/MacroMaker.zip" "$TMP" || die "The zip is corrupt — download
 osascript -e 'tell application "Macro Maker" to quit' >/dev/null 2>&1 || true
 sleep 1
 
-say "Installing to $DEST…"
+say "Installing to ${DEST}…"
 if [[ -d "$DEST/$APP_NAME.app" ]]; then
   rm -rf "$DEST/$APP_NAME.app.incoming" && mv "$DEST/$APP_NAME.app" "$DEST/$APP_NAME.app.incoming"
 fi
