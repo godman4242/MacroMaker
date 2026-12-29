@@ -37,8 +37,10 @@ grep -q "macOS: \"$MIN_MACOS\"" project.yml \
 binaries=()
 for arch in arm64 x86_64; do
   echo "▸ Building ${arch}…"
-  swift build -c release --triple "$arch-apple-macosx$MIN_MACOS"
-  binaries+=("$(swift build -c release --triple "$arch-apple-macosx$MIN_MACOS" --show-bin-path)/$EXECUTABLE")
+  # SWIFT_FLAGS lets a sandboxed runner pass --disable-sandbox (SwiftPM's own sandbox
+  # cannot start inside another sandbox).
+  swift build -c release --triple "$arch-apple-macosx$MIN_MACOS" ${SWIFT_FLAGS:-}
+  binaries+=("$(swift build -c release --triple "$arch-apple-macosx$MIN_MACOS" ${SWIFT_FLAGS:-} --show-bin-path)/$EXECUTABLE")
 done
 
 APP="$BUILD_DIR/$APP_NAME.app"
