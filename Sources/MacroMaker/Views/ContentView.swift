@@ -51,6 +51,7 @@ struct ContentView: View {
                             if !model.permissions.isAccessibilityTrusted {
                                 PermissionBanner()
                             }
+                            UpdateBanner()
                             StatusHero()
                             Divider()
                         }

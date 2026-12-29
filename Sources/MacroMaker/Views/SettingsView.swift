@@ -76,6 +76,44 @@ struct SettingsView: View {
             } footer: {
                 Text("After rebuilding the app, macOS may treat it as a different app: if a permission shows as granted but doesn't work, remove Macro Maker from that list with −, then add it again.")
             }
+
+            Section {
+                LabeledContent("Version") {
+                    Text(UpdateChecker.currentVersion)
+                        .foregroundStyle(.secondary)
+                }
+                if let info = model.updateInfo {
+                    LabeledContent("Update available") {
+                        HStack(spacing: 8) {
+                            Text(info.version).foregroundStyle(.blue)
+                            Button("Download…") {
+                                if let url = URL(string: info.assetURL ?? info.releaseURL) {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            Button("Release notes") {
+                                if let url = URL(string: info.releaseURL) { NSWorkspace.shared.open(url) }
+                            }
+                        }
+                    }
+                } else {
+                    LabeledContent("Updates") {
+                        Text("You're on the latest version")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button(model.updateCheckRunning ? "Checking…" : "Check Now") {
+                        Task { await model.checkForUpdates(force: true) }
+                    }
+                    .disabled(model.updateCheckRunning)
+                }
+            } header: {
+                Text("About")
+            } footer: {
+                Text("Macro Maker checks once a day when it starts, and shows a banner if a newer release exists. Nothing is sent except the version number.")
+            }
         }
         .formStyle(.grouped)
     }

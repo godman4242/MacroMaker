@@ -114,6 +114,42 @@ final class AppModel {
         }
     }
 
+    /// A newer release found by the update check, if any. nil = up to date or not checked.
+    var updateInfo: UpdateInfo?
+    /// Set while the update check is running.
+    var updateCheckRunning = false
+    /// Last time the check ran (so it is done once a day, not every launch).
+    @ObservationIgnored private var lastUpdateCheck: Date?
+
+    /// Set while an update is downloading/installing.
+    var updateInstalling = false
+    /// The last update-install problem, shown in the banner.
+    var updateError: String?
+
+    /// Downloads and installs the newer release, then relaunches (see UpdateInstaller).
+    func installUpdate() async {
+        guard let info = updateInfo, !updateInstalling else { return }
+        updateInstalling = true
+        updateError = nil
+        defer { updateInstalling = false }
+        do {
+            try await UpdateInstaller.install(info) { _ in }
+        } catch {
+            updateError = error.localizedDescription
+        }
+    }
+
+    /// Looks for a newer release. Silent on failure; runs at most once a day unless forced.
+    func checkForUpdates(force: Bool = false) async {
+        if updateCheckRunning { return }
+        if !force, let last = lastUpdateCheck, Date().timeIntervalSince(last) < 86_400 { return }
+        updateCheckRunning = true
+        defer { updateCheckRunning = false }
+        lastUpdateCheck = Date()
+        let found = await UpdateChecker().check()
+        if let found { updateInfo = found }
+    }
+
     /// First-run sheet, shown until dismissed once.
     var showOnboarding = !UserDefaults.standard.bool(forKey: AppModel.onboardingKey)
 
@@ -252,6 +288,8 @@ final class AppModel {
         hotkeys.activate()
         // Any profile in the list whose macro types text gets the one-time typed-text warning.
         warnAboutTypedTextIfNeeded(in: profiles.entries)
+        // A quiet check for a newer release: older copies learn about updates on their own.
+        Task { await self.checkForUpdates() }
     }
 
     func shutdown() {

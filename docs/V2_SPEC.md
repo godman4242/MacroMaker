@@ -163,3 +163,40 @@ keeps the page's loop alive **without bringing the tab to the front**. That is t
 - The extension must be installed once (**Load unpacked**, Developer mode). `--load-extension`
   is ignored from Chrome 137 / Brave equivalents, so the UI shows the install steps and the
   bundled folder.
+
+---
+
+## §46 — v2.3.0: the app tells you when it is out of date (2026-12-29)
+
+**The ask (Kheshav, 2026-12-29):** "add a way to update the app or at least a notification
+to update the app so people using the old ver find out about the update".
+
+### What shipped
+
+- **`UpdateChecker`** — asks `api.github.com/repos/godman4242/MacroMaker/releases/latest`
+  once a day at launch (8 s timeout, failures are silent: a courtesy check must never break
+  the app). Only the version number goes out.
+- **`VersionCompare`** — numeric dotted comparison (`2.10.0` beats `2.9.0`, `v` prefixes
+  ignored, `2.2` == `2.2.0`, pre-releases never beat their release). Pure and tested: 12
+  cases in `UpdateCheckerTests`.
+- **`UpdateBanner`** — a blue banner in the pinned header, above the status hero: "Macro
+  Maker 2.3.0 is available", with **Update Now** (downloads the release zip, verifies the
+  version inside it is newer, swaps the bundle, relaunches) or **Download…** (opens the
+  zip) when the app isn't in `/Applications`. Never interrupts a run.
+- **Settings ▸ About** — current version, "You're on the latest version" or "Update
+  available", and a **Check Now** button.
+- **`UpdateInstaller`** — the self-replace path: download → `ditto -x -k` → find the .app →
+  check its `CFBundleShortVersionString` is newer → a detached shell script waits for this
+  pid to exit, moves the old app aside, moves the new one in, strips quarantine, reopens;
+  any failure restores the old app and exits 3.
+  The swap script is **executed** in tests (`UpdateSwapScriptTests`) against dummy bundles:
+  success path replaces the app, failure path restores the old one and exits non-zero.
+
+### Limits (honest)
+- Copies **older than 2.3.0** have no update check in them — nothing in a shipped binary
+  can be changed after the fact. 2.3.0 is the first release that notifies; every copy from
+  here on does.
+- The check is GitHub-only (public repo, no token). If the repo goes private the check
+  silently returns nothing.
+- Automatic install requires the app to live in `/Applications`; elsewhere the banner
+  offers the download link instead.

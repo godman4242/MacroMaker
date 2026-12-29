@@ -19,6 +19,15 @@ macOS asks (see [First launch](#first-launch-permissions)).
 Prefer clicking? Grab [`MacroMaker.zip`](https://github.com/godman4242/MacroMaker/releases/latest),
 unzip, drag to Applications; on first open, right-click ▸ **Open**.
 
+## What's new in 2.3.0
+
+- **The app now tells you when a newer version exists.** At launch it asks GitHub for the
+  latest release (once a day, ~1 s, nothing but the version number is sent) and shows a
+  banner: *"Macro Maker 2.3.0 is available"* with **Update Now** — download, unpack,
+  swap, relaunch — or **Download…** when the app isn't in `/Applications`.
+  **Settings ▸ About** shows your version and has a **Check Now** button.
+  (Copies from before 2.3.0 can't notify themselves — this is the first release with the check.)
+
 ## What's new in 2.2.0
 
 - **Trusted input into a background browser tab.** Turn on **Web Target ▸ Send real clicks**
