@@ -213,6 +213,11 @@ final class AppModel {
     func launch() {
         applyActivationPolicy()
         TargetSnapshot.shared.start()
+        // The loopback bridge the Macro Maker Bridge browser extension connects to.
+        // Trusted (real) input into a background tab travels over this socket.
+        webClicker.startBridge()
+        // Share the bridge with the player so "Play into a tab" can reach the extension.
+        MacroPlayer.PlayIntoRegistry.shared.server = webClicker.bridge
         // One-time validation (F14) of the private CGEventSetWindowLocation symbol: present AND
         // behaving as (event, point). A failure disables directApp targeting loudly via
         // `targetingSupported`/`directAppProblem` instead of posting mis-aimed events.

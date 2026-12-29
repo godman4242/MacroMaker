@@ -19,6 +19,21 @@ macOS asks (see [First launch](#first-launch-permissions)).
 Prefer clicking? Grab [`MacroMaker.zip`](https://github.com/godman4242/MacroMaker/releases/latest),
 unzip, drag to Applications; on first open, right-click ▸ **Open**.
 
+## What's new in 2.2.0
+
+- **Trusted input into a background browser tab.** Turn on **Web Target ▸ Send real clicks**
+  or **Recorder ▸ Play into a tab** and Macro Maker drives one browser tab with *real*
+  browser events (`isTrusted: true`) through the **Macro Maker Bridge** extension
+  (`BrowserExtension/`, install once with Load unpacked). The tab does not need to be in
+  front, and its animation loop keeps running — so a game in one tab can be clicked while
+  you watch YouTube in another.
+  Measured 2026-12-29 (Brave 159, macOS 26.7.3): a background tab received **111/111
+  trusted clicks** while the video tab owned focus, and rendered 12 378 frames doing it.
+- Why it needed a new route: the old Web Target injected JavaScript, and those events are
+  `isTrusted: false` — games ignore them (measured: counted, not trusted). And a background
+  tab is frozen (`visibilityState: hidden`, 0 animation frames); focus emulation unfreezes it
+  without raising the tab.
+
 ## What's new in 2.0
 
 - **Direct-app targeting:** clicks and keystrokes can go to one chosen app in the background — your cursor never moves and the app can be behind other windows.
@@ -76,7 +91,7 @@ silently while the app is in the background:
 |---|---|
 | **Auto Clicker** | Left, right or middle clicks every N ms, with optional jitter. Clicks at the cursor, a fixed point, inside a rectangle, or inside a chosen app in the background. Can burst clicks, hold a button down, stop after N clicks or a time limit — or repeat until you press the stop shortcut (F6). |
 | **Key Presser** | Presses any key: letters, digits, `!@#$`, space, enter, tab, arrows, F1–F20, or combos like `cmd+shift+z`. **Auto press** repeats it on an interval; **hold down** keeps it pressed with key repeat. Can type into a chosen app in the background. |
-| **Web Target** | Clicks an element in a Safari, Chrome or Brave tab, found by CSS selector, XPath or page coordinates. It works by running JavaScript inside the tab, so the tab can be in the background while you use other apps. |
+| **Web Target** | Clicks an element in a Safari, Chrome or Brave tab, found by CSS selector, XPath or page coordinates. By default it runs JavaScript inside the tab (the tab can be in the background). Turn on **Send real clicks (trusted input)** to drive the tab through the Macro Maker Bridge extension with *real* browser events — required by canvas/WebGL games, which ignore synthetic ones. |
 | **Macro Recorder** | Records mouse clicks, key presses, scrolling and cursor movement, replays them with the original timing (repeatable, looped, 0.25×–4× speed, humanized) — through your cursor, or **into one app in the background**. The built-in step editor renames, re-times, reorders and deletes steps, inserts waits, typed text and **Run Macro** steps (play another library macro at that point — chains refuse loops and nesting past 3, and a deleted reference stops the run with a warning), and edits a click's coordinates. Save/open as `.macromaker`, and keep them in the **Library** with a per-macro hotkey. |
 
 Intended for UI automation and accessibility use. Use of autoclickers may violate the terms of some games and services.

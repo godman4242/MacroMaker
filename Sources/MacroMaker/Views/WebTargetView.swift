@@ -19,7 +19,7 @@ struct WebTargetView: View {
                                 .labelsHidden()
                                 .textFieldStyle(.roundedBorder)
                             Button("Choose Tab…") {
-                                web.loadTabs()
+                                if web.settings.trustedInput { web.loadBridgeTabs() } else { web.loadTabs() }
                                 isChoosingTab = true
                             }
                             .popover(isPresented: $isChoosingTab, arrowEdge: .bottom) {
@@ -66,9 +66,57 @@ struct WebTargetView: View {
                     Text(locatorTip(web.settings.locatorKind))
                 }
 
+                Section {
+                    Toggle("Send real clicks (trusted input)", isOn: $web.settings.trustedInput)
+                    LabeledContent("Bridge") {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(web.bridgeConnected ? Color.green : Color.orange)
+                                .frame(width: 8, height: 8)
+                            Text(web.bridgeConnected ? "Extension connected" : "Extension not connected")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Refresh") { web.refreshBridge() }
+                        }
+                    }
+                } header: {
+                    Text("Input type")
+                } footer: {
+                    Text(web.settings.trustedInput
+                         ? "Real browser events through the Macro Maker Bridge extension. They are trusted by the page (canvas and WebGL games respond) and work while the tab is in the background — keep watching YouTube in another tab."
+                         : "Synthetic JavaScript events. They work for ordinary buttons on most sites, but carry isTrusted: false, so games and canvas apps ignore them.")
+                }
+
                 Section("Timing") {
                     NumberField("Click every", value: $web.settings.intervalMs, unit: "ms",
                                 range: WebClicker.minimumIntervalMs...WebClicker.maximumIntervalMs, step: 100)
+                }
+
+                if web.settings.trustedInput {
+                    Section("Setup — install the bridge extension (one time)") {
+                        Label {
+                            Text("Install Macro Maker Bridge in \(web.settings.browser.displayName): open the Extensions page, turn on Developer mode, click Load unpacked, and pick the BrowserExtension folder inside the Macro Maker app.")
+                                .wrapsText()
+                        } icon: {
+                            Image(systemName: "1.circle.fill")
+                        }
+                        Label {
+                            Text("Reload the extension once if it says “not connected”. It reconnects on its own after that.")
+                                .wrapsText()
+                        } icon: {
+                            Image(systemName: "2.circle.fill")
+                        }
+                        HStack {
+                            Spacer()
+                            Button("Open Extensions Page") {
+                                if let url = URL(string: "chrome://extensions") ?? URL(string: "brave://extensions") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            Button("Reveal Extension Folder") { web.revealExtensionFolder() }
+                        }
+                    }
                 }
 
                 Section("Shortcut") {

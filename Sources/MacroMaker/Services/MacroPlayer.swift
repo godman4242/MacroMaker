@@ -35,6 +35,25 @@ final class MacroPlayer {
         }
     }
 
+    /// The one bridge server the web target owns, shared with the player so "Play into a
+    /// tab" can reach the extension without a second listener on the same port.
+    final class PlayIntoRegistry: @unchecked Sendable {
+        static let shared = PlayIntoRegistry()
+        private let lock = NSLock()
+        private var _server: BrowserBridgeServer?
+        private var _problem: String?
+
+        var server: BrowserBridgeServer? {
+            get { lock.lock(); defer { lock.unlock() }; return _server }
+            set { lock.lock(); _server = newValue; lock.unlock() }
+        }
+
+        var problem: String? {
+            get { lock.lock(); defer { lock.unlock() }; return _problem }
+            set { lock.lock(); _problem = newValue; lock.unlock() }
+        }
+    }
+
     struct Plan: Sendable {
         let events: [MacroEvent]
         /// nil = loop until stopped.
@@ -49,10 +68,13 @@ final class MacroPlayer {
         /// "Play into" (background playback): the app every step is posted into; nil = the
         /// real cursor (the normal replay).
         let playInto: String?
+        /// "Play into a tab": a URL fragment naming the browser tab to play into.
+        let playIntoURLMatch: String?
 
         init(events: [MacroEvent], repeats: Int?, speed: Double,
              humanizer: HumanizerSettings, chain: ChainedMacros? = nil,
-             followWindow: Bool = true, playInto: String? = nil) {
+             followWindow: Bool = true, playInto: String? = nil,
+             playIntoURLMatch: String? = nil) {
             self.events = events
             self.repeats = repeats
             self.speed = speed
@@ -60,6 +82,7 @@ final class MacroPlayer {
             self.chain = chain
             self.followWindow = followWindow
             self.playInto = playInto
+            self.playIntoURLMatch = playIntoURLMatch
         }
     }
 
@@ -157,8 +180,16 @@ final class MacroPlayer {
             return
         }
 
+        // "Play into a tab" is checked first — it takes precedence over an app target.
+        if !settings.playIntoURLMatch.isEmpty {
+            if let problem = Self.playIntoTabProblem(fragment: settings.playIntoURLMatch) {
+                NSSound.beep()
+                runWarning = problem
+                return
+            }
+        }
         let playInto = settings.playIntoBundleID
-        if let problem = Self.playIntoProblem(bundleID: playInto,
+        if settings.playIntoURLMatch.isEmpty, let problem = Self.playIntoProblem(bundleID: playInto,
                                               isRunning: BackgroundPoster.processID(forBundleID: playInto) != nil) {
             NSSound.beep()
             runWarning = problem
@@ -178,7 +209,8 @@ final class MacroPlayer {
                         humanizer: settings.humanizer,
                         chain: chain?.chain,
                         followWindow: settings.followWindow,
-                        playInto: playInto.isEmpty ? nil : playInto)
+                        playInto: playInto.isEmpty ? nil : playInto,
+                        playIntoURLMatch: settings.playIntoURLMatch.isEmpty ? nil : settings.playIntoURLMatch)
         // No countdown when playing into an app: nothing depends on where the cursor is.
         session.start(withCountdown: trigger == .button && playInto.isEmpty) { [weak self] token in
             guard let self else { return nil }
@@ -261,7 +293,13 @@ final class MacroPlayer {
             windowMiss.record(app)
             return true
         }
-        let into = plan.playInto.map(PlayIntoApp.init(bundleID:))
+        // A tab target wins when both are set: "Play into a tab" is the more specific ask.
+        let into: PlayTarget?
+        if let fragment = plan.playIntoURLMatch, !fragment.isEmpty {
+            into = Self.tabTarget(fragment: fragment)
+        } else {
+            into = plan.playInto.map(PlayIntoApp.init(bundleID:))
+        }
         playback: while plan.repeats.map({ progress.iteration < $0 }) ?? true {
             var heldKeys = Set<CGKeyCode>()
             var heldButtons: [MouseButton: CGPoint] = [:]
@@ -395,7 +433,7 @@ final class MacroPlayer {
                                            heldButtons: inout [MouseButton: CGPoint],
                                            shifts: inout [MouseButton: CGSize],
                                            source: EventSynthesizer.EventSource,
-                                           into: PlayIntoApp?,
+                                           into: PlayTarget?,
                                            windowMiss: WindowMissBox,
                                            depth: Int) -> ExpansionResult {
         guard depth <= chain.depthLimit else { return .failed(ChainFailure(stepIndex: 0, macroID: id, depth: depth)) }
@@ -434,7 +472,7 @@ final class MacroPlayer {
                                          shifts: inout [MouseButton: CGSize],
                                          source: EventSynthesizer.EventSource,
                                          followWindow: Bool,
-                                         into: PlayIntoApp? = nil,
+                                         into: PlayTarget? = nil,
                                          missingWindow: (@Sendable (String) -> Bool)? = nil) {
         // Caps Lock is a toggle, not a held key: replaying its flag would force uppercase.
         let flags = CGEventFlags(rawValue: event.flags).subtracting(.maskAlphaShift)
@@ -577,7 +615,7 @@ final class MacroPlayer {
     }
 
     nonisolated private static func release(keys: Set<CGKeyCode>, buttons: [MouseButton: CGPoint],
-                                            source: EventSynthesizer.EventSource, into: PlayIntoApp?) {
+                                            source: EventSynthesizer.EventSource, into: PlayTarget?) {
         if let into {
             // Released where they were pressed — in the app, never through the real cursor.
             for code in keys { _ = into.key(code, text: nil, down: false, flags: [], isRepeat: false) }
@@ -621,6 +659,44 @@ extension MacroPlayer {
     }
 
     /// The launch check for "Play into": nil = fine to start. The string is shown to the user.
+    /// Resolves the browser tab a "Play into a tab" run targets. Returns nil (and records the
+    /// reason) when the bridge extension isn't connected or no tab matches.
+    nonisolated static func tabTarget(fragment: String) -> PlayTarget? {
+        guard let server = PlayIntoRegistry.shared.server, server.isConnected else {
+            PlayIntoRegistry.shared.problem = BridgeError.notConnected.localizedDescription
+            return nil
+        }
+        do {
+            let reply = try server.sendSync("tabs", [:])
+            let object = (try? JSONSerialization.jsonObject(with: Data(reply.raw.utf8)) as? [String: Any]) ?? [:]
+            let raw = object["tabs"] as? [[String: Any]] ?? []
+            let tabs = raw.compactMap { dict -> BridgeTab? in
+                guard let tabId = dict["tabId"] as? Int else { return nil }
+                return BridgeTab(tabId: tabId, url: dict["url"] as? String ?? "",
+                                 title: dict["title"] as? String ?? "",
+                                 active: dict["active"] as? Bool ?? false)
+            }
+            guard let tab = TabMatcher.match(tabs, urlFragment: fragment) else {
+                PlayIntoRegistry.shared.problem = "No open tab's URL contains “\(fragment)”. Open the page first, then play again."
+                return nil
+            }
+            PlayIntoRegistry.shared.problem = nil
+            return PlayIntoTab(tabID: tab.tabId, server: server)
+        } catch {
+            PlayIntoRegistry.shared.problem = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Why a "Play into a tab" run can't start, if it can't.
+    static func playIntoTabProblem(fragment: String) -> String? {
+        guard let server = PlayIntoRegistry.shared.server, server.isConnected else {
+            return BridgeError.notConnected.localizedDescription
+        }
+        _ = tabTarget(fragment: fragment)
+        return PlayIntoRegistry.shared.problem
+    }
+
     nonisolated static func playIntoProblem(bundleID: String, isRunning: Bool) -> String? {
         guard !bundleID.isEmpty else { return nil }
         if let game = ignoresBackgroundInput[bundleID] {
@@ -638,7 +714,18 @@ extension MacroPlayer {
     /// primer lead-in, and the activation Chromium-class apps need, sent before the first
     /// click into each window; it tells the user's front app it lost focus). Keys alone never
     /// activate. Worker-thread only: one run's loop is its sole caller.
-    final class PlayIntoApp: @unchecked Sendable {
+    /// Where a background playback sends its events: one app (Play into) or one browser
+    /// tab (Play into a tab). Both deliver without moving the cursor or taking focus.
+    protocol PlayTarget: AnyObject, Sendable {
+        /// Stable id used to decide which recorded window anchors apply to this target.
+        /// A browser tab uses its tab id so no app window anchor ever shifts a tab click.
+        var bundleID: String { get }
+        func mouse(_ button: MouseButton, down: Bool, at point: CGPoint, clickCount: Int,
+                   flags: CGEventFlags) -> Bool
+        func key(_ code: CGKeyCode, text: String?, down: Bool, flags: CGEventFlags, isRepeat: Bool) -> Bool
+    }
+
+    final class PlayIntoApp: PlayTarget, @unchecked Sendable {
         let bundleID: String
         private let activator = BackgroundPoster.Activator()
         /// Each held button's window and gesture id, so its release aims where it pressed.

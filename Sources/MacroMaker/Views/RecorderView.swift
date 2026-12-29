@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RecorderView: View {
+    @State private var isChoosingPlayTab = false
     @Environment(AppModel.self) private var model
 
     private struct Row: Identifiable {
@@ -151,8 +152,33 @@ struct RecorderView: View {
                             placeholder: "Where the cursor is (normal)")
                 .fixedSize()
                 .help("Play the macro into one app in the background. Before its first click into a window, the app gets a focus nudge (browser-type apps need it to accept clicks), so the app you're using may lose focus for a moment.")
-            if !player.settings.playIntoBundleID.isEmpty {
+            if !player.settings.playIntoBundleID.isEmpty && player.settings.playIntoURLMatch.isEmpty {
                 Text("Clicks and keys go straight into this app — your cursor stays yours, and the app can sit behind whatever you're doing. Scrolls and cursor moves are skipped. Games like Roblox ignore this: they only take input while they're the front app.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            // "Play into a tab" — trusted input into a background browser tab.
+            LabeledContent("Play into a tab") {
+                HStack(spacing: 6) {
+                    TextField("URL contains", text: $player.settings.playIntoURLMatch,
+                              prompt: Text("e.g. roblox.com"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 220)
+                    Button("Choose Tab…") { model.webClicker.refreshBridge(); isChoosingPlayTab = true }
+                        .popover(isPresented: $isChoosingPlayTab, arrowEdge: .bottom) {
+                            PlayTabPicker(web: model.webClicker) { tab in
+                                player.settings.playIntoURLMatch = tab.url
+                                isChoosingPlayTab = false
+                            }
+                        }
+                }
+            }
+            .help("Play the recorded macro into one browser tab in the background, as REAL clicks and keys. The tab does not need to be in front.")
+            if !player.settings.playIntoURLMatch.isEmpty {
+                Text("Every click and key step plays into this tab as a real event — you can keep watching another tab or using another app. A tab target takes precedence over an app target above. Needs the Macro Maker Bridge extension connected (see Web Target ▸ Setup).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -478,5 +504,36 @@ struct RecorderView: View {
         let total = model.macro?.events.count ?? 0
         let pass = player.settings.loopForever ? "pass \(player.progress.iteration + 1)" : "pass \(min(player.progress.iteration + 1, player.settings.repeatCount)) of \(player.settings.repeatCount)"
         return "\(pass) · event \(player.progress.eventIndex) of \(total)"
+    }
+}
+
+/// Popover listing the browser's open tabs for "Play into a tab".
+private struct PlayTabPicker: View {
+    let web: WebClicker
+    let choose: (BrowserTab) -> Void
+
+    var body: some View {
+        Group {
+            if let error = web.tabsError {
+                StatusMessage(kind: .warning, text: error)
+                    .padding()
+                    .frame(width: 380, alignment: .leading)
+            } else {
+                List(web.tabs) { tab in
+                    Button {
+                        choose(tab)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tab.title.isEmpty ? tab.url : tab.title).lineLimit(1)
+                            Text(tab.url).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(width: 460, height: 300)
+            }
+        }
     }
 }

@@ -202,6 +202,11 @@ struct WebTargetSettings: Codable, Equatable, Sendable {
     var x: Double = 100
     var y: Double = 100
     var intervalMs: Double = 1000
+    /// Use REAL browser input (via the Macro Maker Bridge extension + chrome.debugger)
+    /// instead of injecting synthetic JavaScript events. Synthetic events carry
+    /// `isTrusted: false`, which canvas/WebGL games and many sites ignore entirely.
+    /// Real input works in a background tab without bringing it to the front.
+    var trustedInput = false
 
     var locator: ElementLocator {
         switch locatorKind {
@@ -227,6 +232,7 @@ struct WebTargetSettings: Codable, Equatable, Sendable {
         y = clamped(c, .y, fallback: 100, in: 0...100_000)
         intervalMs = clamped(c, .intervalMs, fallback: 1000,
                              in: Double(WebClicker.minimumIntervalMs)...IntervalUnit.maximumIntervalMs)
+        trustedInput = decoded(c, .trustedInput, fallback: false)
     }
 }
 
@@ -246,6 +252,10 @@ struct PlaybackSettings: Codable, Equatable, Sendable {
     /// into — the real cursor never moves and the app can sit behind whatever you're doing.
     /// Empty = the normal replay through the real cursor.
     var playIntoBundleID = ""
+    /// "Play into a tab": the URL fragment of the browser tab every step is posted into.
+    /// Non-empty takes precedence over playIntoBundleID — a recorded macro playing into a
+    /// background tab instead of a Mac app.
+    var playIntoURLMatch = ""
 
     init() {}
 
@@ -258,5 +268,6 @@ struct PlaybackSettings: Codable, Equatable, Sendable {
         stopOnHotkey = decoded(c, .stopOnHotkey, fallback: false)
         followWindow = decoded(c, .followWindow, fallback: true)
         playIntoBundleID = decoded(c, .playIntoBundleID, fallback: "")
+        playIntoURLMatch = decoded(c, .playIntoURLMatch, fallback: "")
     }
 }

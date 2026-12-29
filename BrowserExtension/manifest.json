@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Macro Maker Bridge",
+  "version": "1.0.0",
+  "description": "Lets Macro Maker send real clicks and keystrokes into a background tab.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "debugger",
+    "tabs",
+    "scripting",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "bridge.js"
+  },
+  "action": {
+    "default_title": "Macro Maker Bridge"
+  }
+}

@@ -48,6 +48,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 lipo -create "${binaries[@]}" -output "$APP/Contents/MacOS/$EXECUTABLE"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# The browser extension used for trusted (real) input into a background tab.
+mkdir -p "$APP/Contents/Resources/BrowserExtension"
+cp BrowserExtension/* "$APP/Contents/Resources/BrowserExtension/"
+
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 echo "▸ Signing ($SIGN_IDENTITY)…"

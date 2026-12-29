@@ -99,3 +99,67 @@ If a stage can't be completed in your budget, STOP at a green build with complet
 ## Explicit NON-goals (do not build)
 
 - Image/pixel detection, SkyLight/SLEventPostToPid private SPI, App Store sandboxing, update checker, localization, movement-path recording. These are deferred by the owner deliberately.
+
+---
+
+## §45 — v2.2.0: trusted input into a BACKGROUND browser tab (measured 2026-12-29)
+
+**The ask (Kheshav, 2026-12-29):** run an auto-clicker or macro in one browser tab (a game)
+while watching YouTube in another tab — and the same for a different app, e.g. Roblox.
+
+### What was already true and what was broken
+
+- **Web Target** (v2.1.1) clicked inside a tab by *injecting JavaScript* (`dispatchEvent`).
+  That reaches ordinary buttons, but every event carries `isTrusted: false` — measured this
+  session: a synthetic click on a canvas game **counted but was not trusted**, so games and
+  many canvas/WebGL apps ignore it.
+- A tab that is **not in front** is `visibilityState: "hidden"` and its
+  `requestAnimationFrame` loop is frozen — **measured: 0 frames in 1.2 s** while another tab
+  was in front. A game loop in a background tab stops running, so even a landed click does
+  nothing.
+- The September wall (a *native* game like Roblox: it reads click position from the shared
+  system cursor and discards input while not frontmost) is unchanged and still true.
+
+### The route that works (all numbers measured on this Mac, Brave 159, macOS 26.7.3)
+
+| Step | Measurement |
+|---|---|
+| Chrome DevTools Protocol `Input.dispatchMouseEvent` into a background tab | lands with **`isTrusted: true`** |
+| `Emulation.setFocusEmulationEnabled` on that tab | `visibilityState` hidden → **visible**; rAF **0 → 120 frames/1.2 s** |
+| Both together, game tab behind, video tab in front | **111/111 trusted clicks**, 12 378 frames rendered, `document.hasFocus() === true` |
+
+So: **`chrome.debugger` on the target tab, plus focus emulation**, gives real events *and*
+keeps the page's loop alive **without bringing the tab to the front**. That is the feature.
+
+### What shipped
+
+- **`BrowserExtension/`** — MV3 extension "Macro Maker Bridge" (chrome.debugger, tabs,
+  alarms). Connects to a loopback WebSocket and executes clicks/keys/text/scroll/locate/
+  geometry/probe. `chrome.alarms` (not `setInterval`) wakes the service worker — a plain
+  interval does **not** wake an idle MV3 worker (measured: worker went idle and stopped
+  reconnecting after ~30 s).
+- **`BrowserBridgeServer`** (Swift, `Network.framework`) on `127.0.0.1:47911`. The WebSocket
+  handshake is done by hand (`WebSocketHandshake`) so the **`Origin` header is checked**:
+  only `chrome-extension://…` may drive the bridge; a web page's `https://` origin is
+  refused outright. (A port on localhost is reachable from any page, so this check is the
+  security boundary — 5 tests pin it.)
+- **Web Target ▸ "Send real clicks (trusted input)"** — routes the click loop through the
+  bridge. Element locators (CSS/XPath) are resolved inside the page and clicked at the
+  element's centre.
+- **Recorder ▸ "Play into a tab"** — a recorded macro plays into one background tab via
+  `PlayIntoTab` (screen point → viewport point, using the tab's reported origin and dpr).
+  A tab target takes precedence over an app target.
+- Tests: `BrowserBridgeTests` (16, handshake/origin/frames/tab-match),
+  `PlayIntoTabTests` (6, conversion + key tables), and an opt-in
+  `BridgeEndToEndTests` (`MM_BRIDGE_E2E=1`) that drives a **real** Brave with the extension
+  and asserts trusted clicks landed in a background tab.
+
+### Honest limits (unchanged)
+
+- **Native games (Roblox)**: still impossible in the background — Roblox is a native
+  Mach-O app with no Chromium inside, so the debugger route cannot reach it. Its shipped
+  route is still "It's a game" (frontmost, real HID clicks).
+- A **Roblox web-player tab in the browser** would be reachable, because it is a tab.
+- The extension must be installed once (**Load unpacked**, Developer mode). `--load-extension`
+  is ignored from Chrome 137 / Brave equivalents, so the UI shows the install steps and the
+  bundled folder.
